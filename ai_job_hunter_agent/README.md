@@ -32,3 +32,16 @@ bypass CAPTCHA, or submit applications automatically. Use permitted feeds/APIs, 
 emails/exports, public career pages where allowed, or manually add job links.
 
 The current matching algorithm is a transparent keyword baseline, not a guaranteed ATS score.
+
+
+## Configured job-search profile
+- Roles: Java Developer, Spring Boot Developer, Full Stack Developer, Software Engineer,
+  Backend Developer, Graduate Engineer Trainee, Associate Software Engineer
+- Locations: Hyderabad, Bangalore, Remote
+- Experience: Fresher / 0 years
+- Daily discovery target: 50 relevant listings
+- Approval: required before every application
+- Platforms targeted: LinkedIn and Naukri
+
+The profile is exposed at `GET /api/config`. Live platform discovery is not enabled in this
+starter; connect only permitted APIs, job-alert feeds, exports, or other allowed sources.

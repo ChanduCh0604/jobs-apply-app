@@ -64,6 +64,28 @@ class JobInput(BaseModel):
     url: str
     description: str = ""
 
+
+JOB_AGENT_CONFIG = {
+    "preferred_roles": [
+        "Java Developer",
+        "Spring Boot Developer",
+        "Full Stack Developer",
+        "Software Engineer",
+        "Backend Developer",
+        "Graduate Engineer Trainee",
+        "Associate Software Engineer"
+    ],
+    "locations": ["Hyderabad", "Bangalore", "Remote"],
+    "experience_level": "Fresher / 0 years",
+    "daily_discovery_target": 50,
+    "application_mode": "Human approval required for every application",
+    "platforms": ["LinkedIn", "Naukri"]
+}
+
+@app.get("/api/config")
+def get_agent_config():
+    return JOB_AGENT_CONFIG
+
 @app.get("/api/health")
 def health(): return {"status":"ok"}
 
