@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>JARVIS – AI Interview Coach</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#07121c">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--tx:#10202f;--mut:#5b6b7b;--ac:#0a84c6;--bd:#d5dee8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#07121c;--card:#0d1e2d;--tx:#e3f1fb;--mut:#8aa3b6;--ac:#3cc4ff;--bd:#1b3347}}
+:root[data-theme="dark"]{--bg:#07121c;--card:#0d1e2d;--tx:#e3f1fb;--mut:#8aa3b6;--ac:#3cc4ff;--bd:#1b3347}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:14px}h1{font-size:16px;letter-spacing:.25em;margin:4px 0;color:var(--ac);text-align:center}
+.orb{width:130px;height:130px;border-radius:50%;margin:12px auto 6px;border:2px solid var(--ac);background:radial-gradient(circle,var(--ac),transparent 70%);display:flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer;transition:.3s}
+.orb.listen{animation:pu 1.2s infinite}.orb.speak{animation:pu .6s infinite;filter:saturate(1.6)}.orb.think{opacity:.5}@keyframes pu{50%{transform:scale(1.12)}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.c{text-align:center}
+select,textarea,input,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;max-width:100%}
+textarea{width:100%;min-height:70px}button{cursor:pointer}button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+#log{max-height:280px;overflow:auto}.m{margin:6px 0;padding:8px 10px;border-radius:10px;background:var(--bg)}.m b{color:var(--ac)}.m.me{background:transparent;border:1px dashed var(--bd)}
+.mut{color:var(--mut);font-size:13px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:4px;border-bottom:1px solid var(--bd);text-align:left}
+.vr{display:flex;gap:6px;align-items:center;margin:6px 0}.vr b{width:70px}.vr select{flex:1;min-width:0}
+</style></head><body><main>
+<h1>J.A.R.V.I.S</h1>
+<div class="orb" id="orb">Tap to wake</div>
+<p class="mut c" id="st">Upload your resume below, or tap the orb and just talk.</p>
+
+<div class="card"><b>1. Your resume</b>
+ <div class="row"><input type="file" id="file" accept=".pdf,.docx,.txt"></div>
+ <p class="mut" style="margin:6px 0">PDF, Word or text. Or paste it here:</p>
+ <textarea id="paste" placeholder="Paste resume text (needed for scanned/photo PDFs)"></textarea>
+ <div class="row"><select id="mode"><option value="hr">HR / face-to-face interview</option><option value="tech">Technical interview</option><option value="gd">Group discussion (5 voices)</option><option value="talk">Speaking practice</option></select>
+ <select id="level"><option>Fresher</option><option>1-3 years</option><option>3+ years</option></select>
+ <select id="lang"><option value="en">English</option><option value="te">తెలుగు</option><option value="mix">Telugu + English</option></select></div>
+ <div class="row"><button class="p" id="go">Read resume &amp; start</button><button id="end">End &amp; feedback</button></div>
+ <div id="prof" class="mut" style="margin-top:8px"></div></div>
+
+<div class="card"><div id="log"></div>
+ <div class="row"><input id="txt" placeholder="…or type" style="flex:1;min-width:130px"><button id="send">Send</button><button id="sleep">Sleep</button></div></div>
+<div class="card" id="fb" hidden></div>
+
+<details class="card" id="setc" open><summary><b>Settings (AI key)</b></summary>
+ <div class="row"><select id="prov"><option value="gemini">Google Gemini (free key)</option><option value="claude">Claude (paid key)</option></select><input id="mdl" placeholder="model name" style="flex:1;min-width:140px"></div>
+ <div class="row"><input id="key" type="password" placeholder="Paste your API key" style="flex:1;min-width:160px"><button class="p" id="savek">Save</button></div>
+ <p class="mut">The key stays only in this browser. Get a free Gemini key at aistudio.google.com/apikey. Free limits are small: if you see "limit reached", wait a minute. Model names change; if you see "not found", copy a current model name from AI Studio.</p></details>
+
+<details class="card"><summary><b>Voices (3 women, 3 men)</b> — choose what sounds best on your phone</summary>
+ <p class="mut">Your device decides which voices exist. I auto-pick women's and men's voices where it can tell; change them here. Install more voices in your phone's Text-to-speech settings.</p><div id="vs"></div></details>
+<div class="card"><b>Daily record</b> <span class="mut" id="streak"></span><table id="rec"></table></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let sample=null,hist=[],awake=false,mode="assistant",busy=false,talking=false,rec=null,t0=0,sp0=0,spMs=0,words=0,fill=0,sessionOn=false,profile="";
+const LN={en:"English",te:"Telugu (Telugu script)",mix:"natural Telugu+English mix (Telugu in Telugu script)"};
+const CAST={Main:{g:"m",p:.9},Priya:{g:"f",p:1.25},Anitha:{g:"f",p:1.1},Kavya:{g:"f",p:1},Ravi:{g:"m",p:.75},Karthik:{g:"m",p:.95}};
+const slot=w=>CAST[w]?w:"Main";
+const FEM=/female|woman|zira|heera|hazel|susan|samantha|veena|swara|shruti|neerja|aria|jenny|karen|tessa|fiona|moira|kalpana|lekha|priya/i,MAL=/(^|[^a-z])male|ravi|hemant|david|mark|prabhat|rishi|guy|james|daniel|alex|madhur|mohan/i;
+let saved={};try{saved=JSON.parse(localStorage.getItem("jvo")||"{}")}catch(e){}
+try{profile=localStorage.getItem("jp2")||""}catch(e){}
+function vlist(){const l=$("lang").value==="te"?"te":"en";return speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(l)).sort((a,b)=>(b.lang.includes("IN")-a.lang.includes("IN")))}
+const gen=v=>FEM.test(v.name)?"f":MAL.test(v.name)?"m":"?";
+function pick(k){const vs=vlist();if(!vs.length)return null;const s=vs.find(v=>v.voiceURI===saved[k]);if(s)return s;
+ const g=CAST[k].g,F=vs.filter(v=>gen(v)===g),U=vs.filter(v=>gen(v)==="?"),pool=F.length?F:(U.length?U:vs);const idx=Object.keys(CAST).filter(x=>CAST[x].g===g).indexOf(k);return pool[idx%pool.length]}
+function say(who,text){return new Promise(res=>{try{const k=slot(who),v=pick(k),u=new SpeechSynthesisUtterance(text);if(v){u.voice=v;u.lang=v.lang}else u.lang=$("lang").value==="te"?"te-IN":"en-IN";
+ u.pitch=CAST[k].p;u.rate=.97;u.onend=u.onerror=()=>res();speechSynthesis.speak(u)}catch(e){res()}})}
+function buildVoices(){const box=$("vs");box.textContent="";const vs=vlist();
+ for(const k in CAST){const r=document.createElement("div");r.className="vr";const b=document.createElement("b");b.textContent=k==="Main"?"Jarvis":k;const s=document.createElement("select");
+  vs.forEach(v=>{const o=document.createElement("option");o.value=v.voiceURI;o.textContent=v.name+" ("+(CAST[k].g==="f"?"♀":"♂")+")";s.append(o)});const cur=pick(k);if(cur)s.value=cur.voiceURI;
+  s.onchange=()=>{saved[k]=s.value;try{localStorage.setItem("jvo",JSON.stringify(saved))}catch(e){}};
+  const t=document.createElement("button");t.textContent="Test";t.onclick=()=>{speechSynthesis.cancel();say(k,"Hello, I am "+(k==="Main"?"Jarvis":k)+".")};r.append(b,s,t);box.append(r)}
+ if(!vs.length)box.textContent="No voices found for this language on your device."}
+speechSynthesis.onvoiceschanged=buildVoices;$("lang").onchange=buildVoices;buildVoices();
+
+const DEF={gemini:"gemini-3.5-flash-lite",claude:"claude-haiku-5-5"};
+function cfg(){try{return JSON.parse(localStorage.getItem("jcfg")||"{}")}catch(e){return{}}}
+function loadCfg(){const c=cfg();$("prov").value=c.prov||"gemini";$("mdl").value=c.model||DEF[$("prov").value];$("key").value=c.key||"";if(c.key)$("setc").open=false}
+$("prov").onchange=()=>{$("mdl").value=DEF[$("prov").value]};
+$("savek").onclick=()=>{try{localStorage.setItem("jcfg",JSON.stringify({prov:$("prov").value,model:$("mdl").value.trim(),key:$("key").value.trim()}))}catch(e){}$("st").textContent="Saved. Upload your resume or tap the orb.";$("setc").open=false};
+const SAMPLE={async json(input){const c=cfg();if(!c.key)throw new Error("Add your API key in Settings first");
+ const msgs=typeof input==="string"?[{role:"user",content:input}]:input;let r,txt;
+ if(c.prov==="claude"){r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":c.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:c.model||DEF.claude,max_tokens:1500,messages:msgs})});
+  if(!r.ok)throw new Error(er(r.status));txt=(await r.json()).content[0].text}
+ else{r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(c.model||DEF.gemini)+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":c.key},body:JSON.stringify({contents:msgs.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]})),generationConfig:{responseMimeType:"application/json"}})});
+  if(!r.ok)throw new Error(er(r.status));const j=await r.json();txt=j.candidates[0].content.parts.map(p=>p.text||"").join("")}
+ const a=txt.indexOf("{"),b=txt.lastIndexOf("}");return JSON.parse(txt.slice(a,b+1))}};
+function er(n){return n===429?"Limit reached - wait a minute and try again":n===404?"Model not found - check the model name in Settings":n===400||n===401||n===403?"Key or request rejected ("+n+") - check your key and model":"API error "+n}
+sample=SAMPLE;loadCfg();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+function sys(){return `You are JARVIS, a warm hands-free voice interview coach for a job-seeker in India (study and practice only). Speak ${LN[$("lang").value]}. Each spoken turn is 1-3 short sentences, no markdown. Candidate level: ${$("level").value}. Candidate resume data: ${profile||"(not uploaded yet)"}. Current mode: ${mode}.
+Decide an "action": none, gd, hr, tech, talk (start that mode; for gd put topic in "topic"), end (end session and give brief spoken feedback), lang_en, lang_te, lang_mix, record (read out their practice record: ${localStorage.getItem("jv")||"[]"}), profile (user told you their skills: put summary in "profile"), sleep.
+Modes: assistant = greet by name if known, ask what to practise. hr = friendly strict HR interviewer; tech = technical interviewer; both ask ONE question at a time drawn from the candidate's real projects, skills and gaps, react briefly, follow up on weak answers, raise difficulty if answers are strong. gd = discussion with Ravi, Priya, Karthik, Anitha, Kavya (use 3-5) who argue different views and challenge the user. talk = chat and gently correct big mistakes.
+If the action is a language switch, write that reply in the NEW language. When starting a mode, begin it in the same reply.
+Reply ONLY JSON: {"action":"","topic":"","profile":"","turns":[{"who":"Jarvis|Interviewer|Ravi|Priya|Karthik|Anitha|Kavya","text":""}]}`}
+function add(w,t,me){const d=document.createElement("div");d.className="m"+(me?" me":"");const b=document.createElement("b");b.textContent=w+": ";d.append(b,document.createTextNode(t));$("log").append(d);$("log").scrollTop=1e9}
+function orb(c,t){$("orb").className="orb "+c;$("orb").textContent=t}
+function listen(){if(!awake||busy||talking)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$("st").textContent="No speech input in this browser; use Chrome or type.";return}
+ try{rec&&(rec.onend=null,rec.abort())}catch(e){}rec=new SR();rec.lang=$("lang").value==="te"?"te-IN":"en-IN";sp0=0;
+ rec.onspeechstart=()=>{sp0=Date.now()};rec.onresult=e=>{const t=e.results[0][0].transcript;if(sp0)spMs+=Date.now()-sp0;if(t)user(t)};
+ rec.onerror=e=>{if(e.error==="not-allowed"){awake=false;orb("","Mic blocked");$("st").textContent="Allow the microphone, then tap the orb."}};
+ rec.onend=()=>{if(awake&&!busy&&!talking)setTimeout(listen,300)};
+ try{rec.start();orb("listen","Listening…");$("st").textContent="Listening — speak anytime."}catch(e){}}
+function stopListen(){try{rec&&(rec.onend=null,rec.abort())}catch(e){}}
+async function ask(msg){if(!sample||busy)return;busy=true;stopListen();orb("think","Thinking…");
+ const h=hist.concat([{role:"user",content:msg}]).map((x,i)=>i===0?{role:"user",content:sys()+"\n\nUser: "+x.content}:x);
+ try{const r=await sample.json(h,{cache:false});hist.push({role:"user",content:msg},{role:"assistant",content:JSON.stringify(r)});while(hist.length>24)hist.splice(0,2);
+  if(r.profile&&!profile){profile=r.profile}
+  const a=r.action;if(["gd","hr","tech","talk"].includes(a)){mode=a;sessionOn=true;t0=Date.now();words=0;spMs=0;fill=0;$("fb").hidden=true;if(a==="gd"&&r.topic)add("Topic",r.topic)}
+  if(a==="lang_en")$("lang").value="en";if(a==="lang_te")$("lang").value="te";if(a==="lang_mix")$("lang").value="mix";
+  talking=true;for(const t of(r.turns||[]).slice(0,5)){add(t.who,t.text);orb("speak",t.who);await say(t.who,t.text)}talking=false;
+  if(a==="end")await feedback();if(a==="record")await readRecord();
+  if(a==="sleep"){awake=false;orb("","Tap to wake");busy=false;return}
+ }catch(e){talking=false;$("st").textContent="Error: "+(e.message||e.code||"try again")}
+ busy=false;listen()}
+function user(t){t=t.trim();if(!t)return;words+=t.split(/\s+/).length;fill+=(t.match(/\b(um+|uh+|erm|like|you know|basically|actually)\b/gi)||[]).length;add("You",t,1);ask(t)}
+async function feedback(){if(!sessionOn){mode="assistant";return}sessionOn=false;const md=mode;mode="assistant";const mins=Math.max(1,Math.round((Date.now()-t0)/6e4));
+ const wpm=spMs>3000?Math.round(words/(spMs/6e4)):0;orb("think","Reviewing…");const tr=hist.map(h=>h.role+": "+h.content).join("\n").slice(-6000);
+ try{const f=await sample.json(`Review this practice session (user lines = candidate's spoken answers). Feedback language: ${LN[$("lang").value]}. Measured: ${words} words, approx ${wpm||"unknown"} words/min, ${fill} filler words. Judge fluency, grammar, vocabulary, confidence, structure, relevance to the resume. Reply ONLY JSON {"score":0-10,"strengths":["..."],"improve":["..."],"tips":["..."],"better_answer":"improved version of one weak answer","spoken":"2-3 sentence spoken summary"}.\n\n${tr}`,{cache:false});
+  const fb=$("fb");fb.hidden=false;fb.textContent="";const s=document.createElement("h3");s.textContent="Score: "+f.score+"/10";const m=document.createElement("p");m.className="mut";m.textContent=`${words} words · ${wpm?wpm+" words/min (approx) · ":""}${fill} filler words · ${mins} min`;fb.append(s,m);
+  [["Strengths",f.strengths],["Improve",f.improve],["Tips",f.tips],["Better answer",f.better_answer]].forEach(([h,a])=>{const d=document.createElement("div"),b=document.createElement("b"),u=document.createElement("ul");b.textContent=h;[].concat(a||[]).forEach(x=>{const l=document.createElement("li");l.textContent=x;u.append(l)});d.append(b,u);fb.append(d)});
+  save({d:new Date().toLocaleDateString("en-CA"),m:md,min:mins,w:words,s:f.score,p:wpm});talking=true;add("Jarvis",f.spoken||"");orb("speak","Jarvis");await say("Jarvis",f.spoken||"");talking=false;hist=[]}catch(e){$("st").textContent="Feedback failed."}}
+async function readRecord(){const a=load(),td=new Date().toLocaleDateString("en-CA"),x=a.filter(r=>r.d===td);const t=a.length?`Today you did ${x.length} session${x.length==1?"":"s"}, ${x.reduce((s,r)=>s+r.min,0)} minutes. Total ${a.length} sessions.`:"No sessions recorded yet.";talking=true;add("Jarvis",t);await say("Jarvis",t);talking=false}
+
+async function readFile(f){const n=f.name.toLowerCase();
+ if(n.endsWith(".pdf")){pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";const d=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t="";for(let i=1;i<=Math.min(d.numPages,6);i++){const c=await(await d.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(" ")+"\n"}return t}
+ if(n.endsWith(".docx"))return(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;return await f.text()}
+$("go").onclick=async()=>{if(!sample)return;speechSynthesis.cancel();let text=$("paste").value.trim();const f=$("file").files[0];
+ try{$("st").textContent="Reading your resume…";orb("think","Reading…");if(f)text=await readFile(f);
+  if(text.trim().length>0&&text.trim().length<80||(!text&&!profile)){$("st").textContent="I couldn't read text from that file (maybe a scanned image). Please paste the resume text.";orb("","Tap to wake");return}
+  if(text){const p=await sample.json(`Extract from this resume. Reply ONLY JSON {"name":"","role":"likely target role","education":"","skills":[],"projects":[{"title":"","tech":"","summary":""}],"experience":"","strengths":[],"gaps":["weak or missing areas an interviewer may probe"]}\n\n${text.slice(0,9000)}`,{cache:false});
+   profile=JSON.stringify(p);try{localStorage.setItem("jp2",profile)}catch(e){}
+   const pr=$("prof");pr.textContent="";const l=[["Name",p.name],["Role",p.role],["Education",p.education],["Skills",[].concat(p.skills||[]).join(", ")],["Projects",[].concat(p.projects||[]).map(x=>x.title).join("; ")]];
+   l.forEach(([k,v])=>{if(v){const d=document.createElement("div"),b=document.createElement("b");b.textContent=k+": ";d.append(b,document.createTextNode(v));pr.append(d)}})}
+  awake=true;hist=[];mode=$("mode").value;$("log").textContent="";ask(`I have uploaded my resume. Start my ${{hr:"HR face-to-face interview",tech:"technical interview",gd:"group discussion",talk:"speaking practice"}[mode]} now. Greet me by name and begin.`)}
+ catch(e){$("st").textContent="Could not read the file: "+(e.message||"try pasting the text");orb("","Tap to wake")}};
+$("end").onclick=()=>{if(sessionOn)ask("End the session now and give me feedback.")};
+$("orb").onclick=()=>{if(!sample)return;speechSynthesis.cancel();if(awake){awake=false;stopListen();orb("","Tap to wake");return}awake=true;if(!hist.length&&!busy)ask("Hello Jarvis");else listen()};
+$("sleep").onclick=()=>{awake=false;stopListen();speechSynthesis.cancel();orb("","Tap to wake")};
+$("send").onclick=()=>{user($("txt").value);$("txt").value=""};$("txt").onkeydown=e=>{if(e.key==="Enter")$("send").click()};
+function load(){try{return JSON.parse(localStorage.getItem("jv")||"[]")}catch(e){return[]}}
+function save(r){const a=load();a.push(r);try{localStorage.setItem("jv",JSON.stringify(a))}catch(e){}show()}
+function show(){const a=load(),t=$("rec");t.textContent="";const days=[...new Set(a.map(x=>x.d))];let st=0,c=new Date();while(days.includes(c.toLocaleDateString("en-CA"))){st++;c.setDate(c.getDate()-1)}
+ $("streak").textContent=a.length?"· streak: "+st+" day(s)":"· no sessions yet";
+ const h=t.insertRow();["Date","Mode","Min","WPM","Score"].forEach(x=>{const c=document.createElement("th");c.textContent=x;h.append(c)});
+ a.slice(-10).reverse().forEach(x=>{const r=t.insertRow();[x.d,x.m,x.min,x.p||"-",x.s].forEach(v=>r.insertCell().textContent=v)})}
+show();
+</script></main></body></html>
